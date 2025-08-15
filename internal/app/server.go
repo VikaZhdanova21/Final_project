@@ -1,56 +1,38 @@
 package app
 
 import (
-	"first/3107/internal/handlers"
-	"first/3107/internal/storage"
-	"fmt"
+	"first/3107/internal/api"
+	"log"
 	"net/http"
-
-	"github.com/go-chi/chi/middleware"
-	"github.com/go-chi/chi/v5"
+	"os"
 )
 
 type Server struct {
-	Router *chi.Mux
+	logger *log.Logger
+	port   string
 }
 
-func NewServer(taskStorage *storage.SQLiteStorage) *Server {
-	server := &Server{
-		Router: chi.NewRouter(),
+func NewServer(logger *log.Logger) *Server {
+	port := os.Getenv("TODO_PORT")
+	if port == "" {
+		port = "7540"
 	}
-	server.ConfigureRouter(taskStorage)
-	return server
+
+	return &Server{
+		logger: logger,
+		port:   port,
+	}
 }
 
-func (server *Server) ConfigureRouter(taskStorage *storage.SQLiteStorage) {
-	server.Router.Use(middleware.Logger)
-	fmt.Println("conf")
+func (s *Server) Start() error {
 
-	taskHandler := handlers.NewTaskHandler(taskStorage)
+	api.Init()
+	webDir := "./web"
 
-	// API routes
-	server.Router.Route("/api", func(r chi.Router) {
-		r.Route("/tasks", func(r chi.Router) {
-			r.Get("/", taskHandler.GetTasks)
-		})
+	fileServer := http.FileServer(http.Dir(webDir))
 
-		r.Route("/task", func(r chi.Router) {
-			r.Post("/", taskHandler.AddTask)
-			r.Get("/", taskHandler.GetTask)
-			r.Put("/", taskHandler.UpdateTask)
-			r.Delete("/", taskHandler.DeleteTask)
-			r.Post("/done", taskHandler.DoneTask)
-		})
+	http.Handle("/", fileServer)
 
-		r.Get("/nextdate", taskHandler.NextDate)
-	})
-
-	// Static files
-	//fileServer := http.FileServer(http.Dir("./web"))
-	fileServer := http.FileServer(http.Dir("web"))
-	server.Router.Handle("/*", fileServer)
-}
-
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s.Router.ServeHTTP(w, r)
+	s.logger.Println("The server is running on http://localhost:" + s.port)
+	return http.ListenAndServe(":"+s.port, nil)
 }

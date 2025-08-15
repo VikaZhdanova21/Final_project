@@ -1,32 +1,26 @@
 package main
 
 import (
-	"first/3107/config"
 	"first/3107/internal/app"
 	"first/3107/internal/storage"
-	"fmt"
-	"net/http"
+	"log"
 	"os"
 )
 
 func main() {
-	// Настраиваем БД перед сервером
-	cfg := config.Load()
-	taskStorage, err := storage.NewSqlLiteStorage(cfg.DBPath)
-	if err != nil {
-		panic(err)
-	}
-	// Закрываем соединение при завершении
-	defer taskStorage.Close()
+	// create a logger
+	logger := log.New(os.Stdout, "INFO: ", log.LstdFlags)
 
-	server := app.NewServer(taskStorage)
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "7540"
+	// connect to the database
+	if err := storage.Init("scheduler.db", logger); err != nil {
+		logger.Fatal("error initializing database:", err)
 	}
-	fmt.Printf("Сервер запущен на порту %s\n", port)
-	if err := http.ListenAndServe(":"+port, server); err != nil {
-		fmt.Printf("Ошибка при запуске сервера: %s", err.Error())
-		return
+
+	// create and configure the server
+	srv := app.NewServer(logger)
+
+	// start the server
+	if err := srv.Start(); err != nil {
+		logger.Fatal("Error starting server: ", err)
 	}
 }
